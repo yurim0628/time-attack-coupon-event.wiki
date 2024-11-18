@@ -104,7 +104,7 @@
    -  트랜잭션 내에서 `GET`을 호출하면 트랜잭션이 끝날 때까지 값이 유효하지 않아서 `null`이 반환
    - 트랜잭션 외부에서 값을 조회할 수 있지만, 이 방법은 동시성 문제를 해결할 수 없음
 
-## 3. SET 자료형 + Lua Script를 통한 지급 재고 관리
+## 4. SET 자료형 + Lua Script를 통한 지급 재고 관리
 ``` java
   public Long checkCouponIssueAvailability(String couponIssueRequestKey, String maxQuantity, String userId) {
         String script =
