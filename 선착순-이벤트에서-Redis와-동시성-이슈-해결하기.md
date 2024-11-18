@@ -64,37 +64,66 @@
 
 ## 3. SET 자료형 + Redis Transaction 을 통한 지급 재고 관리
 1. Redis 트랜잭션의 개념
-  - Redis는 MULTI, EXEC 등의 키워드를 제공하여 여러 커맨드를 하나의 트랜잭션으로 묶어서 처리할 수 있다.
-  - 트랜잭션 내의 모든 커맨드는 순차적으로 실행되며, 단일 커맨드가 실패할 경우 전체 트랜잭션이 실행되지 않는다.
-  - 단, Redis 트랜잭션은 Rollback 기능이 없기 때문에, 오류 발생 시 별도의 롤백 로직을 구현해야 한다.
-  - Cluster Redis 환경에서는 트랜잭션이 지원되지 않으며, Standalone Redis에서만 지원된다.
+   - Redis는 MULTI, EXEC 등의 키워드를 제공하여 여러 커맨드를 하나의 트랜잭션으로 묶어서 처리할 수 있다.
+   - 트랜잭션 내의 모든 커맨드는 순차적으로 실행되며, 단일 커맨드가 실패할 경우 전체 트랜잭션이 실행되지 않는다.
+   - 단, Redis 트랜잭션은 Rollback 기능이 없기 때문에, 오류 발생 시 별도의 롤백 로직을 구현해야 한다.
+   - Cluster Redis 환경에서는 트랜잭션이 지원되지 않으며, Standalone Redis에서만 지원된다.
 2. KEY 및 VALUE 정보
-  - KEY 정보: 쿠폰 정책 ID와 일자별 ID를 조합하여 생성한다.
-  - VALUE 정보: 사용자 PK ID를 VALUE로 사용하여, 각 사용자가 쿠폰을 수령했는지 확인한다.
+   - KEY 정보: 쿠폰 정책 ID와 일자별 ID를 조합하여 생성한다.
+   - VALUE 정보: 사용자 PK ID를 VALUE로 사용하여, 각 사용자가 쿠폰을 수령했는지 확인한다.
 3. 트랜잭션 처리 과정
-  - 트랜잭션 시작: MULTI 명령어로 트랜잭션을 시작한다.
+   - 트랜잭션 시작: MULTI 명령어로 트랜잭션을 시작한다.
     
     ```
     redis> MULTI
     ```
 
-  - 실시간 지급 수량 확인: SCARD 명령어를 사용하여 현재 지급된 사용자 수를 확인한다.
+   - 실시간 지급 수량 확인: SCARD 명령어를 사용하여 현재 지급된 사용자 수를 확인한다.
     
     ```
     redis> SCARD coupon:time-attack:1:date-time:1:issued:users
     ```
 
-  - 쿠폰 지급 처리: SADD 명령어를 사용하여 쿠폰을 지급한다. 사용자 ID를 SET에 추가하며, 이미 존재하는 경우 중복되지 않는다.
+   - 쿠폰 지급 처리: SADD 명령어를 사용하여 쿠폰을 지급한다. 사용자 ID를 SET에 추가하며, 이미 존재하는 경우 중복되지 않는다.
     
     ```
     redis> SADD coupon:time-attack:1:date-time:1:issued:users 1
     ```  
 
-  - 트랜잭션 실행: EXEC 명령어로 트랜잭션을 실행하여 모든 커맨드를 순차적으로 처리한다.
+   - 트랜잭션 실행: EXEC 명령어로 트랜잭션을 실행하여 모든 커맨드를 순차적으로 처리한다.
     
     ```
     redis> EXEC
     ```
 4. 결과 처리
-- 트랜잭션 처리 후, 쿠폰 지급 가능 상태와 이미 지급받은 사용자인지 확인할 수 있다.
-- 사용자에게 쿠폰 지급 가능 여부를 판단하는 데 도움이 된다.
+   - 트랜잭션 처리 후, 쿠폰 지급 가능 상태와 이미 지급받은 사용자인지 확인할 수 있다.
+   - 사용자에게 쿠폰 지급 가능 여부를 판단하는 데 도움이 된다.
+5. 트러블 슈팅
+   - `SCARD` 명령어로 쿠폰을 발급받은 사용자 수를 가져올 때 `null` 값이 반환되는 문제가 발생
+   - Redis는 `MULTI`로 트랜잭션을 시작하고, `EXEC`로 트랜잭션을 실행함. 큐에 쌓인 명령어들이 순차적으로 실행
+   -  트랜잭션 내에서 `GET`을 호출하면 트랜잭션이 끝날 때까지 값이 유효하지 않아서 `null`이 반환
+   - 트랜잭션 외부에서 값을 조회할 수 있지만, 이 방법은 동시성 문제를 해결할 수 없음
+
+## 3. SET 자료형 + Lua Script를 통한 지급 재고 관리
+``` java
+  public Long checkCouponIssueAvailability(String couponIssueRequestKey, String maxQuantity, String userId) {
+        String script =
+                "local max_quantity = tonumber(ARGV[1]) " +
+                        "local user_id = ARGV[2] " +
+                        "local issued_count = redis.call('SCARD', KEYS[1]) " +
+                        "if issued_count >= max_quantity then " +
+                        "    return 1 " +
+                        "end " +
+                        "if redis.call('SISMEMBER', KEYS[1], user_id) == 1 then " +
+                        "    return 2 " +
+                        "end " +
+                        "redis.call('SADD', KEYS[1], user_id) " +
+                        "return 0";
+
+        return redisTemplate.execute(
+                new DefaultRedisScript<>(script, Long.class),
+                singletonList(couponIssueRequestKey),
+                maxQuantity, userId
+        );
+    }
+```
