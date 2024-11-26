@@ -76,6 +76,7 @@
 
 ![image](https://github.com/user-attachments/assets/dcce4ad4-ada8-4f9b-8a6f-34027efc0f06)
 
+
 - 메시지 처리 속도 (Messages per Second)
     - 최대 초당 처리 메시지는 61.3개로 기존 최대값(53.7개) 대비 약 14.2% 증가했습니다.
     - 설정 변경((`batch.size = 64 KB`, `linger.ms = 20`)으로 인해 메시지가 배치로 전송되어 네트워크 호출이 최적화되었음을 확인할 수 있습니다.
@@ -95,3 +96,14 @@
     - `linger.ms = 20ms`와 `batch.size = 64 KB` 설정 변경으로 메시지들이 효과적으로 배치로 묶여 전송되었습니다.
     - 네트워크 호출 빈도가 감소했으며, 이는 처리량 증가와 지연 감소로 이어졌습니다.
     - 기존 설정(`linger.ms = 0`)에서는 메시지가 도착 즉시 전송되어 배치 크기가 작아 네트워크 효율성이 낮았으나, 변경된 설정에서는 배치 전송의 이점을 확인할 수 있었습니다.
+
+### 2-4. 비교 표
+
+항목 | 변경 전 | 변경 후
+-- | -- | --
+배치 크기 (batch.size) | 16 KB | 64 KB
+대기 시간 (linger.ms) | 0 ms | 20 ms
+버퍼 메모리 (buffer.memory) | 32 MB | 128 MB
+초당 처리량 (Messages/sec) | 53.7 | 61.3
+Consumer Lag (최대) | 7 | 0
+분당 처리량 (Messages/min) | 2.11k | 3.11k
