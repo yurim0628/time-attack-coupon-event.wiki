@@ -1,60 +1,119 @@
 ## **1. Acks 옵션**
-
 ### **1-1. a**cks=0 (No Acks)
+![image](https://github.com/user-attachments/assets/91317737-5de0-43c2-8470-7f5577a1b86a)
 - Producer는 데이터를 전송한 후 브로커로부터 확인을 요청하지 않습니다.
 - 브로커가 오프라인 상태이거나 예외가 발생해도 데이터 손실이 발생할 수 있습니다.
 - 데이터 손실을 허용할 수 있는 경우(예: Metrics Collection, Log Collection)에 적합합니다.
 
 ### 1-2. acks=1 (Leader Acks)
+![image](https://github.com/user-attachments/assets/49062c7d-d7e0-47d6-a999-99309c926f04)
 - Producer는 리더 브로커로부터의 확인만 요청합니다.
 - 리더 브로커가 데이터를 수신한 시점에 응답을 반환하며, 레플리카에 데이터가 복제되지 않아도 완료로 간주합니다.
 - 리더 브로커가 오프라인이 되거나 복제가 완료되지 않은 경우 데이터 손실 가능성이 존재합니다.
 
-### 1-3. acks=all (Replicas Acks)
-- 리더와 모든 ISR(In-Sync Replica) 브로커의 확인을 요청합니다.
-- 데이터를 잃지 않기 위해 반드시 필요한 설정으로, 레이턴시는 증가하지만 안정성이 보장됩니다.
-- 모든 ISR이 Acknowledgement를 완료하지 않으면 예외를 발생시킵니다.
+### 1-3. Acks = All & Minimum In-Sync Replicas (Replicas Acks)
+![image](https://github.com/user-attachments/assets/4710edcf-0014-4d78-8c9a-0f83fe419466)
+![image](https://github.com/user-attachments/assets/a2db22e4-02ae-42d5-a133-2a160f73b1e4)
+* `acks=all` 설정은 리더와 모든 ISR(In-Sync Replica) 브로커의 확인을 요청하여 데이터를 잃지 않도록 보장합니다.
+  * 이 설정은 안정성을 위해 필수적이며, 레이턴시는 증가하지만 데이터 무결성을 보장합니다.
+  * 모든 ISR이 Acknowledgement를 완료하지 못하면 예외가 발생합니다.
 
-## **2.** Minimum In-Sync Replicas (`min.insync.replicas`)
+* `min.insync.replicas`는 데이터를 성공적으로 기록하기 위해 최소 몇 개의 ISR 브로커가 확인해야 하는지 설정하는 옵션입니다.
+  * 예를 들어, `min.insync.replicas=2`로 설정된 경우, 리더를 포함한 최소 2개의 ISR 브로커에서 확인이 이루어져야 메시지를 저장할 수 있습니다.
+  * 만약 ISR의 수가 설정값보다 작아지면, `NOT_ENOUGH_REPLICAS` 예외가 발생하며 메시지 쓰기가 중단됩니다.
 
-- `min.insync.replicas`는 ISR(In-Sync Replica) 브로커의 최소 개수를 정의하는 설정입니다.
-- 이 설정은 데이터 복제를 통해 데이터 안정성을 보장하는 데 사용됩니다.
+* `min.insync.replicas`는 `replication.factor`와 밀접한 관련이 있습니다.
+  * `replication.factor=3`로 설정된 경우, 각 토픽은 3개의 브로커에 복제되어 데이터 손실을 방지하고 브로커 장애 시 가용성을 보장합니다.
+  * `replication.factor=3`, `min.insync.replicas=2`, `acks=all`로 설정하면 브로커 중 1개가 장애를 일으키더라도 데이터 안정성이 유지됩니다.
+  * 그러나 ISR의 수가 `min.insync.replicas`보다 적다면 데이터 기록이 거부됩니다.
 
-### 2-1. `min.insync.replicas=2`
+* 이를 통해 장애 상황에서도 데이터 안정성과 무결성을 효과적으로 관리할 수 있습니다.
 
-- 최소 2개의 ISR(리더 포함) 브로커에서 확인이 이루어져야 데이터를 성공적으로 기록할 수 있습니다.
-- 이 설정은 브로커 장애로 인해 ISR이 설정 값보다 작아지면, `NOT_ENOUGH_REPLICAS` 예외를 반환하며 메시지 쓰기를 중단합니다.
+## 2. 적용
 
-### 2-2. Replication Factor와의 관계
+### 2-1. 테스트를 위한 설정값
+- Bokers: `kafka_1:9092`, `kafka_2:9093`, `kafka_3:9094`
+- Replication: `KAFKA_DEFAULT_REPLICATION_FACTOR: 3` 
+- Minimum ISR: `KAFKA_MIN_INSYNC_REPLICAS: 2` 
+- Acks: `acks=all` 
 
-- 예: `replication.factor=3`, `min.insync.replicas=2`, `acks=all`인 경우, 최소 2개의 ISR 브로커가 응답할 수 있어야 데이터가 저장됩니다.
-- 브로커가 1개 오프라인이 되더라도 데이터 안정성이 보장됩니다.
-- 만약 ISR의 수가 `min.insync.replicas`보다 적다면, 예외가 발생하며 데이터 기록이 거부됩니다.
+### **2-2. 리더 브로커 중지**
 
-## **3. 설정에 따른 데이터 안정성 및 레이턴시**
+리더 브로커를 중지하여 장애 상황을 시뮬레이션하고, Kafka 클러스터에서 다른 브로커가 새로운 리더로 승격되는지 확인하는 과정입니다.
 
-### **3-1. acks=0**
+1. 리더 브로커 중지
+  - 리더 역할을 수행 중인 Kafka 브로커(`kafka_1`)를 중지합니다. 
+  - 이때 `docker stop kafka_1` 명령어를 사용하여 `kafka_1` 브로커를 종료시킵니다. 
+  - 중지된 브로커는 더 이상 메시지를 처리하지 않으며, Kafka 클러스터에서 해당 브로커의 역할은 멈추게 됩니다.
 
-- 데이터 손실 가능성이 가장 높습니다.
-- 지연 시간이 거의 없으며, 빠른 처리 속도를 제공합니다.
+    ```bash
+    > docker stop kafka_1
+    ```
 
-### **3-2. acks=1**
+2. 다른 브로커에서 토픽 상태 조회
+- 리더 브로커가 중지된 상태에서, `kafka_2` 브로커에서 `TimeAttackCouponIssue` 토픽의 상태를 조회합니다. 
+- 이 명령어는 Kafka의 `kafka-topics.sh` 스크립트를 사용하여 `TimeAttackCouponIssue` 토픽에 대한 세부 정보를 조회합니다.
+    
+    ```bash
+    > docker exec -it kafka_2 bash
+    > kafka-topics.sh --describe --topic TimeAttackCouponIssue --bootstrap-server kafka_2:9093
+    ```
+    
+    ```
+    Topic: TimeAttackCouponIssue
+        TopicId: P1JvKDk8TrquYsYgz5NhvA
+        PartitionCount: 1
+        ReplicationFactor: 3
+        Configs:
+        Topic: TimeAttackCouponIssue
+            Partition: 0
+            Leader: 3
+            Replicas: 1,3,2
+            Isr: 3,2
+            Elr: N/A
+            LastKnownElr: N/A
+    ```
+    
+    - Leader: `Leader: 3` - 현재 `kafka_3`가 새로운 리더로 승격되었습니다.
+    - Replicas: `Replicas: 1,3,2` - 각 파티션에 대한 복제 브로커는 `kafka_1`, `kafka_3`, `kafka_2`입니다.
+    - ISR: `Isr: 3,2` - 현재 In-Sync Replica 목록은 `kafka_3`와 `kafka_2`입니다. `kafka_1`은 현재 ISR 목록에 포함되지 않으며, 이는 브로커 장애로 인해 ISR에서 제외된 상태를 의미합니다.
 
-- 리더 브로커가 데이터를 기록한 시점에서 확인 응답을 반환합니다.
-- 데이터 복제가 보장되지 않으므로 데이터 손실 가능성이 존재합니다.
-- 속도와 안정성 간의 균형을 제공합니다.
+### **2-3. 중단된 브로커 복구 및 확인**
 
-### **3-3. acks=all + min.insync.replicas**
+리더 역할을 하던 브로커가 복구된 후, 클러스터에서 리더가 다시 변경되었는지 확인하는 과정입니다.
 
-- ISR의 수와 설정된 `min.insync.replicas`에 따라 데이터 안정성이 보장됩니다.
-- 모든 ISR이 데이터를 복제해야 하므로 레이턴시가 증가합니다.
-- 데이터 손실을 허용하지 않는 시스템(예: 금융, 주문 관리)에 적합합니다.
-
-## **4. 결론**
-
-- 빠른 처리 속도가 중요하고 데이터 손실을 어느 정도 허용할 수 있다면 `acks=1`을 사용합니다.
-- 데이터 안정성이 최우선이라면 `acks=all`과 `min.insync.replicas`를 함께 사용합니다.
-- 데이터 손실을 방지하려면 `replication.factor`를 3 이상으로 설정하고 `min.insync.replicas=2`와 함께 사용해야 합니다.
-- 각 설정은 애플리케이션의 특성과 데이터 중요도에 따라 최적화가 필요합니다.
-
-## 5. 적용
+1. 중단된 브로커 복구
+- 장애가 발생한 후, 중지된 `kafka_1` 브로커를 다시 시작합니다. 
+- 이를 통해 Kafka 클러스터에서 다시 브로커가 활성화되고, 리더 선출에 영향을 미칩니다.
+    
+    ```bash
+    > docker start kafka_1
+    ```
+    
+2. 브로커 복구 후 리더 확인
+- `kafka_1`이 다시 시작된 후, `kafka_1` 브로커에서 `TimeAttackCouponIssue` 토픽에 대한 정보를 조회합니다. 
+- 이 명령어는 `kafka_1` 브로커에 접속하여, 새로운 리더가 선택되었는지 확인합니다.
+    
+    ```bash
+    > docker exec -it kafka_1 bash
+    > kafka-topics.sh --describe --topic TimeAttackCouponIssue --bootstrap-server kafka_1:9092
+    ```
+    
+    ```
+    Topic: TimeAttackCouponIssue
+        TopicId: 1b9myb7oSH2T8QOyheKK2g
+        PartitionCount: 1
+        ReplicationFactor: 3
+        Configs:
+        Topic: TimeAttackCouponIssue
+            Partition: 0
+            Leader: 3
+            Replicas: 3,1,2
+            Isr: 3,1,2
+            Elr: N/A
+            LastKnownElr: N/A
+    ```
+    
+    - Leader: `Leader: 3` - 여전히 `kafka_3`가 리더로 남아 있습니다. 즉, `kafka_1`이 복구되었지만 리더는 변경되지 않았습니다.
+    - Replicas: `Replicas: 3,1,2` - 복제 브로커 목록은 `kafka_3`, `kafka_1`, `kafka_2` 순서로 변경되었습니다. 복제 상태가 정상적으로 복구되었습니다.
+    - ISR: `Isr: 3,1,2` - 새로운 In-Sync Replica 목록에는 `kafka_3`, `kafka_1`, `kafka_2`가 포함되어 있으며, 이제 모든 브로커가 ISR에 포함됩니다.
