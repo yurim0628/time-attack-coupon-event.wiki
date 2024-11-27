@@ -97,13 +97,8 @@
     - 네트워크 호출 빈도가 감소했으며, 이는 처리량 증가와 지연 감소로 이어졌습니다.
     - 기존 설정(`linger.ms = 0`)에서는 메시지가 도착 즉시 전송되어 배치 크기가 작아 네트워크 효율성이 낮았으나, 변경된 설정에서는 배치 전송의 이점을 확인할 수 있었습니다.
 
-### 2-4. 비교 표
 
-항목 | 변경 전 | 변경 후
--- | -- | --
-배치 크기 (batch.size) | 16 KB | 64 KB
-대기 시간 (linger.ms) | 0 ms | 20 ms
-버퍼 메모리 (buffer.memory) | 32 MB | 128 MB
-초당 처리량 (Messages/sec) | 53.7 | 61.3
-Consumer Lag (최대) | 7 | 0
-분당 처리량 (Messages/min) | 2.11k | 2.11k
+### 2-4. 조합 테스트
+
+- `linger.ms = 50` -> Messages per Second 최대값 72.6으로 증가
+- `batch.size = 128 KB` -> Messages per Second 최대값 61.8로 감소
