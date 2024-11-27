@@ -152,4 +152,4 @@
 
 ### 3-6. 추가 테스트
 - `compression.type = snappy`와 비교
-  - `compression.type = snappy`로 설정했을 때 최대 초당 처리량은 81.0개로, LZ4 압축(80.1개)보다 비슷하지만 높은 결과를 보였습니다.
+  - `compression.type = snappy`로 설정했을 때 최대 초당 처리량은 77.8개로, LZ4 압축(80.1개)보다 낮은 결과를 보였습니다.
