@@ -122,11 +122,11 @@
     - 네트워크 호출 빈도가 감소했으며, 이는 처리량 증가와 지연 감소로 이어졌습니다.
     - 기존 설정(`linger.ms = 0`)에서는 메시지가 도착 즉시 전송되어 배치 크기가 작아 네트워크 효율성이 낮았으나, 변경된 설정에서는 배치 전송의 이점을 확인할 수 있었습니다.
 
-- 추가 테스트
+### 3.4. 추가 테스트
   - `linger.ms = 50` -> Messages per Second 최대값 72.6으로 증가, Messages per Minute 2.17K로 증가
   - `batch.size = 128 KB` -> Messages per Second 최대값 70.7로 감소
 
-### 3-4. 압축 설정 후 테스트 (`compression.type = lz4`) 
+### 3-5. 압축 설정 후 테스트 (`compression.type = lz4`) 
 ![image](https://github.com/user-attachments/assets/3c427c5b-24cb-4084-a115-13b8c33c8e72)
 
 - Messages per Second
@@ -150,6 +150,6 @@
   - 네트워크 호출 빈도 감소 → 처리량 증가 → Consumer와의 병목 해소라는 선순환 구조가 형성되었습니다.
   - 기존 비압축 상태(`compression.type = none`)에서 발생했던 비효율적인 네트워크 트래픽 문제가 해결되었습니다.
 
-### 3-5. 추가 테스트
+### 3-6. 추가 테스트
 - `compression.type = snappy`와 비교
   - `compression.type = snappy`로 설정했을 때 최대 초당 처리량은 81.0개로, LZ4 압축(80.1개)보다 비슷하지만 높은 결과를 보였습니다.
