@@ -100,5 +100,5 @@
 
 ### 2-4. 조합 테스트
 
-- `linger.ms = 50` -> Messages per Second 최대값 72.6으로 증가
-- `batch.size = 128 KB` -> Messages per Second 최대값 61.8로 감소
+- `linger.ms = 50` -> Messages per Second 최대값 72.6으로 증가, Messages per Minute 2.17K로 증가
+- `batch.size = 128 KB` -> Messages per Second 최대값 70.7로 감소
