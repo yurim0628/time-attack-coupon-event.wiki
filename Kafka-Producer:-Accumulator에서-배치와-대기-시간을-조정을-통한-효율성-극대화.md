@@ -106,4 +106,4 @@
 버퍼 메모리 (buffer.memory) | 32 MB | 128 MB
 초당 처리량 (Messages/sec) | 53.7 | 61.3
 Consumer Lag (최대) | 7 | 0
-분당 처리량 (Messages/min) | 2.11k | 3.11k
+분당 처리량 (Messages/min) | 2.11k | 2.11k
