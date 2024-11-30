@@ -93,6 +93,15 @@ Spring Kafka에서 메시지 처리 후 오프셋 커밋 시점은 `AcksMode` �
 ## 5. 적용
 
 ### **5.1. 설정**
+```
+spring:
+ kafka:
+    listener:
+      ack-mode: manual_immediate
+    consumer:
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+```
 
 > 1. **`ack-mode: manual_immediate`**
 >     - 메시지 처리가 완료되면 즉시 오프셋을 커밋합니다.
@@ -104,32 +113,11 @@ Spring Kafka에서 메시지 처리 후 오프셋 커밋 시점은 `AcksMode` �
 
 ### **5.2. 적용된 메시지 처리 흐름**
 
-#### **5.2.1. 메시지 수신 및 파티션 매핑**
-
-- 컨슈머가 Kafka의 `TimeAttackCouponIssue` 토픽의 메시지를 수신.
-- 컨슈머 그룹 내 컨슈머 수와 토픽의 파티션 수에 따라 파티션이 컨슈머에게 할당.
-
-#### **5.2.2. 메시지 읽기**
-
-- 컨슈머는 `poll()` 메서드를 호출하여 자신에게 할당된 파티션으로부터 메시지를 가져옴.
-- 메시지가 `CouponIssue` 객체로 역직렬화되어 애플리케이션에 전달됨.
-
-#### **5.2.3. 메시지 처리**
-
-- 수신한 메시지를 `saveCouponIssue()` 메서드로 처리.
-- 메시지가 정상적으로 처리된 경우에만 `Acknowledgment.acknowledge()`를 호출.
-
-#### **5.2.4. 오프셋 커밋**
-
-- `acknowledge()`를 호출하면 처리된 메시지의 오프셋이 즉시 Kafka에 커밋.
-- Spring Kafka는 `MANUAL_IMMEDIATE` 설정에 따라 동기적으로 커밋을 수행하여 안정성을 보장.
-
-#### **5.5.5. 중단 상황 처리**
-
-- 비정상 종료 시
-    - 커밋되지 않은 메시지는 동일한 오프셋부터 다시 처리.
-- 컨슈머 그룹 리밸런싱
-    - 새로운 파티션이 할당되면 `auto-offset-reset: earliest` 설정에 따라 처음 오프셋부터 읽음.
+> 1. 컨슈머가 Kafka의 `TimeAttackCouponIssue` 토픽의 메시지를 수신하고 파티션을 할당받습니다.
+> 2. `poll()` 메서드로 메시지를 읽고 `CouponIssue` 객체로 역직렬화합니다.
+> 3. `saveCouponIssue()` 메서드로 메시지를 처리하고 성공 시 `acknowledge()` 호출합니다.
+> 4. `acknowledge()` 호출로 오프셋을 Kafka에 즉시 커밋합니다.
+> 5. 비정상 종료 시 커밋되지 않은 메시지는 다시 처리하며, 리밸런싱 시 처음 오프셋부터 읽습니다. 
 
 ```java
 @Service
@@ -140,22 +128,15 @@ public class CouponIssueConsumer {
 
     @KafkaListener(
             topics = "TimeAttackCouponIssue",
-            groupId = "${spring.kafka.consumer.group-id}"
+            groupId = "Coupon-TimeAttackCouponIssue"
     )
     public void consume(CouponIssue couponIssue, Acknowledgment acknowledgment) {
-        try {
-            // 메시지 처리 로직
-            saveCouponIssue(couponIssue);
-            // 오프셋 수동 커밋
-            acknowledgment.acknowledge();
-        } catch (Exception e) {
-            // 예외 처리
-        }
+        saveCouponIssue(couponIssue);
+        acknowledgment.acknowledge();
     }
 
     private void saveCouponIssue(CouponIssue couponIssue) {
         couponIssueRepository.save(couponIssue);
     }
 }
-
 ```
