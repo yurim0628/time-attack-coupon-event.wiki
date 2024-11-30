@@ -89,3 +89,73 @@ Spring Kafka에서 메시지 처리 후 오프셋 커밋 시점은 `AcksMode` �
 - `MANUAL_IMMEDIATE`는 `acknowledge()` 호출 즉시 동기적으로 커밋을 수행합니다. 이 방식은 메시지 처리 후 바로 오프셋을 기록해 데이터 손실 위험을 줄이지만, 동기 처리로 인해 성능에 약간의 영향을 줄 수 있습니다. 
 
 옵션 선택은 운영 환경에 따라 달라지며, `MANUAL`은 성능 최적화가 중요한 경우 적합하고, `MANUAL_IMMEDIATE`는 신뢰성이 더 중요한 상황에 적합합니다. 
+
+## 5. 적용
+
+### **5.1. 설정**
+
+> 1. **`ack-mode: manual_immediate`**
+>     - 메시지 처리가 완료되면 즉시 오프셋을 커밋합니다.
+>     - 커밋은 동기적으로 수행되어 메시지 손실이나 중복 처리 위험을 최소화합니다.
+> 2. **`enable-auto-commit: false`**
+>     - 오프셋 자동 커밋을 비활성화하여, 오프셋 커밋을 애플리케이션 코드에서 직접 제어합니다.
+> 3. **`auto-offset-reset: earliest`**
+>     - 컨슈머 그룹이 처음 시작하거나 오프셋 정보가 없는 경우, 파티션의 처음 오프셋(0번 오프셋)부터 메시지를 읽습니다.
+
+### **5.2. 적용된 메시지 처리 흐름**
+
+#### **5.2.1. 메시지 수신 및 파티션 매핑**
+
+- 컨슈머가 Kafka의 `TimeAttackCouponIssue` 토픽의 메시지를 수신.
+- 컨슈머 그룹 내 컨슈머 수와 토픽의 파티션 수에 따라 파티션이 컨슈머에게 할당.
+
+#### **5.2.2. 메시지 읽기**
+
+- 컨슈머는 `poll()` 메서드를 호출하여 자신에게 할당된 파티션으로부터 메시지를 가져옴.
+- 메시지가 `CouponIssue` 객체로 역직렬화되어 애플리케이션에 전달됨.
+
+#### **5.2.3. 메시지 처리**
+
+- 수신한 메시지를 `saveCouponIssue()` 메서드로 처리.
+- 메시지가 정상적으로 처리된 경우에만 `Acknowledgment.acknowledge()`를 호출.
+
+#### **5.2.4. 오프셋 커밋**
+
+- `acknowledge()`를 호출하면 처리된 메시지의 오프셋이 즉시 Kafka에 커밋.
+- Spring Kafka는 `MANUAL_IMMEDIATE` 설정에 따라 동기적으로 커밋을 수행하여 안정성을 보장.
+
+#### **5.5.5. 중단 상황 처리**
+
+- 비정상 종료 시
+    - 커밋되지 않은 메시지는 동일한 오프셋부터 다시 처리.
+- 컨슈머 그룹 리밸런싱
+    - 새로운 파티션이 할당되면 `auto-offset-reset: earliest` 설정에 따라 처음 오프셋부터 읽음.
+
+```java
+@Service
+@RequiredArgsConstructor
+public class CouponIssueConsumer {
+
+    private final CouponIssueRepository couponIssueRepository;
+
+    @KafkaListener(
+            topics = "TimeAttackCouponIssue",
+            groupId = "${spring.kafka.consumer.group-id}"
+    )
+    public void consume(CouponIssue couponIssue, Acknowledgment acknowledgment) {
+        try {
+            // 메시지 처리 로직
+            saveCouponIssue(couponIssue);
+            // 오프셋 수동 커밋
+            acknowledgment.acknowledge();
+        } catch (Exception e) {
+            // 예외 처리
+        }
+    }
+
+    private void saveCouponIssue(CouponIssue couponIssue) {
+        couponIssueRepository.save(couponIssue);
+    }
+}
+
+```
