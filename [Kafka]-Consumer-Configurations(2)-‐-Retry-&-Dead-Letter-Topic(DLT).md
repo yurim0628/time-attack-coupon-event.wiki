@@ -50,7 +50,7 @@ Dead Letter Topic(DLT)는 메시지 처리 실패 시 해당 메시지를 별도
 
 #### 1.2.1. DLT 처리 방법
 
-DLT를 처리하는 방법에는 몇 가지 전략이 있습니다. 실패한 메시지들을 처리하는 방법으로는 다음과 같은 선택지를 제공합니다:
+DLT를 처리하는 방법에는 몇 가지 전략이 있습니다. 실패한 메시지들을 처리하는 방법으로는 다음과 같은 선택지를 제공합니다.
 
 - **기본 로그 방법**: 실패한 메시지에 대해 기본적인 로그를 기록합니다.
 - **사용자 지정 DLT 처리 방법**: 사용자가 정의한 메서드를 통해 DLT를 처리합니다.
@@ -108,3 +108,100 @@ public class MyCustomDltProcessor {
 ```
 
 위의 예제에서는 `myCustomDltProcessor` 빈에서 `processDltMessage` 메서드를 호출하여, DLT 메시지를 처리하는 커스텀 로직을 정의하고 있습니다.
+
+## 2. 적용
+
+### 2.1. `KafkaRetryConfig` 클래스
+
+이 클래스는 `RetryTopicConfiguration`을 설정하는 역할을 합니다. `RetryTopicConfiguration`을 통해 재시도 관련 설정을 하고, 실패한 메시지가 **DLT**로 전달되었을 때 처리할 방법을 정의합니다.
+
+#### 2.1.1. `retryTopicConfiguration` 메서드
+
+```java
+@Bean
+public RetryTopicConfiguration retryTopicConfiguration(KafkaTemplate<String, CouponIssue> kafkaTemplate) {
+    return RetryTopicConfigurationBuilder
+            .newInstance()
+            .fixedBackOff(FIXED_BACKOFF_INTERVAL_MS)  // 고정된 백오프 시간 (1초)
+            .maxAttempts(MAX_RETRY_ATTEMPTS)  // 최대 재시도 횟수 (3번)
+            .dltHandlerMethod(new EndpointHandlerMethod(
+                    DltMessageHandler.class,
+                    "handleDltMessage"  // DLT 메시지를 처리할 메서드 지정
+            ))
+            .create(kafkaTemplate);  // KafkaTemplate을 기반으로 RetryTopicConfiguration 생성
+}
+```
+
+- **백오프 설정**: `fixedBackOff(FIXED_BACKOFF_INTERVAL_MS)`는 재시도 간의 지연 시간을 1초로 고정합니다. 
+- **최대 재시도 횟수**: `maxAttempts(MAX_RETRY_ATTEMPTS)`는 메시지가 실패했을 때 최대 3번까지 재시도하도록 설정합니다.
+- **DLT 처리 메서드**: `dltHandlerMethod`는 실패한 메시지를 처리할 메서드를 설정합니다. 여기서는 `DltMessageHandler` 클래스의 `handleDltMessage` 메서드를 사용합니다.
+
+이 설정은 Kafka에 메시지를 보낼 때, 실패 시 재시도와 DLT 처리를 자동으로 관리하게 됩니다.
+
+### 2.2 `CouponIssueConsumer` 클래스
+
+이 클래스는 Kafka 메시지를 수신하고 처리하는 역할을 합니다. 실패한 메시지를 처리할 때 DLT로 메시지를 보내게 됩니다.
+
+#### 2.2.1 `CouponIssueConsumer` 메서드 예시
+
+```java
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class CouponIssueConsumer {
+
+    private final CouponIssueRepository couponIssueRepository;
+
+    @KafkaListener(topics = "coupon_issue_topic", groupId = "coupon_group")
+    public void processCouponIssue(CouponIssue couponIssue, Acknowledgment acknowledgment) {
+        try {
+            // 쿠폰 발급 처리 로직
+            couponIssueRepository.issueCoupon(couponIssue);
+            acknowledgment.acknowledge();  // 메시지 처리 완료 후 커밋
+        } catch (Exception e) {
+            // 예외 처리: 재시도 로직이 작동하도록 예외를 던집니다.
+            log.error("Coupon issue processing failed for message: {}", couponIssue, e);
+            throw e;  // 예외를 던져 Spring Kafka가 재시도를 시도하게 만듭니다.
+        }
+    }
+}
+```
+
+- **KafkaListener**: `coupon_issue_topic`이라는 Kafka 토픽에서 메시지를 수신합니다.
+- **쿠폰 발급 처리**: `couponIssueRepository.issueCoupon(couponIssue)`는 실제 쿠폰 발급 로직을 처리합니다.
+- **예외 처리 및 재시도**: 예외가 발생하면 Spring Kafka는 설정된 `RetryTopicConfiguration`에 따라 메시지를 재시도하고, 실패가 계속되면 DLT로 메시지를 전송합니다.
+
+### 2.4. `DltMessageHandler` 클래스
+
+이 클래스는 DLT에 도달한 메시지를 처리하는 역할을 합니다. 메시지가 재시도한 끝에 처리되지 않으면 DLT로 이동하고, 여기서 메시지를 처리하거나 로그를 남길 수 있습니다.
+
+#### 2.4.1. `DltMessageHandler` 예시
+
+```java
+package org.example.couponkafka.service;
+
+import lombok.extern.slf4j.Slf4j;
+import org.example.couponkafka.domain.CouponIssue;
+import org.springframework.stereotype.Component;
+
+@Slf4j
+@Component
+public class DltMessageHandler {
+
+    public void handleDltMessage(CouponIssue couponIssue) {
+        // DLT 메시지 처리 로직 (예: DB에 실패 기록, 알림 전송 등)
+        log.error("Message failed after retries and moved to DLT: {}", couponIssue);
+        // 실패한 메시지에 대한 추가적인 처리 로직을 구현합니다.
+    }
+}
+```
+
+- **`handleDltMessage` 메서드**: 이 메서드는 DLT로 이동한 메시지를 처리합니다. 예를 들어, 실패한 메시지에 대한 로그를 남기거나, 알림을 보내는 등의 후처리를 할 수 있습니다.
+
+### 2.5. DLT 흐름 정리
+
+1. `CouponIssueConsumer` 클래스에서 메시지를 처리하면서 예외가 발생하면, Spring Kafka는 재시도를 시도합니다.
+2. 재시도 횟수가 초과하면, 메시지는 DLT로 이동합니다.
+3. `DltMessageHandler` 클래스의 `handleDltMessage` 메서드가 호출되어, DLT 메시지를 처리합니다.
+
+이렇게 **Spring Kafka**의 `Retry`와 `DLT` 기능을 활용하면, 실패한 메시지를 자동으로 재시도하고, 처리하지 못한 메시지는 DLT로 보내어 후속 처리를 할 수 있습니다. 이를 통해 시스템의 안정성과 메시지 처리의 신뢰성을 높일 수 있습니다.
