@@ -109,13 +109,98 @@ public class MyCustomDltProcessor {
 
 위의 예제에서는 `myCustomDltProcessor` 빈에서 `processDltMessage` 메서드를 호출하여, DLT 메시지를 처리하는 커스텀 로직을 정의하고 있습니다.
 
-## 2. 적용
 
-### 2.1. `KafkaRetryConfig` 클래스
+## 2. @RetryableTopic + @DltHandler 방식
+
+`@RetryableTopic + @DltHandler` 방식은 Spring Kafka에서 어노테이션을 사용하여 재시도 및 DLT를 설정하는 방법입니다.
+
+### 2.1. @RetryableTopic 어노테이션
+
+`@RetryableTopic` 어노테이션은 특정 메시지가 실패했을 때, 지정된 횟수만큼 자동으로 재시도를 수행하게 합니다. 이 어노테이션을 사용하여 각 메시지 처리 메서드에 대한 재시도 정책을 설정할 수 있습니다.
+
+```java
+@RetryableTopic(
+    attempts = "3",  // 재시도 횟수
+    backoff = @Backoff(delay = 5000, maxDelay = 10000, multiplier = 2)  // 백오프 설정
+)
+public void processMessage(String message) {
+    // 메시지 처리 로직
+}
+```
+
+위의 예시에서 `@RetryableTopic`은 메시지가 실패했을 때 최대 3번까지 재시도하며, 각 재시도 간에 5초의 지연 후, 최대 10초까지 지연 시간이 늘어나는 지수 백오프를 사용하도록 설정됩니다.
+
+### 2.2. @DltHandler 어노테이션
+
+`@DltHandler` 어노테이션은 DLT로 전송된 메시지를 처리하는 메서드를 지정하는 데 사용됩니다. 재시도 정책이 실패한 메시지가 DLT로 전송되면, 이 어노테이션이 지정된 메서드가 호출됩니다.
+
+```java
+@DltHandler
+public void handleDltMessage(String message) {
+    // DLT로 전송된 메시지 처리 로직
+}
+```
+
+위의 예시에서는 `handleDltMessage` 메서드가 DLT에 전송된 메시지를 처리하는 로직을 포함합니다. 메시지가 재시도 후에도 처리되지 않으면, 이 메서드가 호출됩니다.
+
+### 2.3. @RetryableTopic + @DltHandler 방식 요약
+
+- **장점**
+  - 코드 기반으로 간단하게 재시도 및 DLT 정책을 설정할 수 있습니다.
+  - `@RetryableTopic`과 `@DltHandler`를 통해 재시도와 DLT 처리 로직을 메서드 단위로 명확하게 구분할 수 있습니다.
+
+- **단점**
+  - 대규모 시스템에서는 많은 메서드에 어노테이션을 적용해야 하므로 관리가 복잡해질 수 있습니다.
+  - 설정이 코드에 직접 결합되기 때문에, 변경 시 코드 수정을 필요로 합니다.
+
+## 3. RetryTopicConfiguration + RetryTopicConfigurationBuilder.dltHandlerMethod() 방식
+
+`RetryTopicConfiguration + RetryTopicConfigurationBuilder.dltHandlerMethod()` 방식은 설정 클래스를 통해 재시도 및 DLT 정책을 설정하는 방법입니다. 이 방식은 좀 더 세밀하고 유연한 설정이 가능합니다.
+
+### 3.1. RetryTopicConfiguration 설정
+
+`RetryTopicConfiguration`을 사용하면 재시도 및 DLT 정책을 코드 외부에서 설정할 수 있습니다. 이를 통해 설정을 일관성 있게 관리할 수 있습니다.
+
+```java
+@Bean
+public RetryTopicConfiguration retryTopicConfiguration() {
+    return RetryTopicConfigurationBuilder
+        .newInstance()
+        .maxAttempts(3)  // 최대 재시도 횟수
+        .backoff(Backoff.fixed(5000))  // 고정 백오프
+        .dltHandlerMethod(this::handleDltMessage)  // DLT 핸들러 메서드 지정
+        .build();
+}
+```
+
+### 3.2. DLT 핸들러 메서드 지정
+
+`RetryTopicConfigurationBuilder.dltHandlerMethod()`를 사용하여 DLT로 전송된 메시지를 처리하는 메서드를 지정할 수 있습니다. 이 메서드는 실패한 메시지를 DLT로 전송한 후 호출됩니다.
+
+```java
+public void handleDltMessage(String message) {
+    // DLT로 전송된 메시지 처리 로직
+}
+```
+
+### 3.3. RetryTopicConfiguration 방식 요약
+
+- **장점**
+  - 재시도 및 DLT 정책을 코드 외부의 설정 클래스에서 관리할 수 있어, 설정 변경이 용이하고 코드와의 결합도를 낮출 수 있습니다.
+  - 복잡한 재시도 정책이나 여러 DLT 핸들러 메서드를 유연하게 관리할 수 있습니다.
+
+- **단점**
+  - 설정 클래스에 대한 이해와 관리가 필요하므로, 어노테이션 기반 방식에 비해 직관적이지 않을 수 있습니다.
+  - 설정이 코드 외부에 있으므로, 잘못된 설정으로 인해 디버깅이 어려울 수 있습니다.
+
+
+## 3. 적용
+
+### 3.1. `KafkaRetryConfig` 클래스
 
 이 클래스는 `RetryTopicConfiguration`을 설정하는 역할을 합니다. `RetryTopicConfiguration`을 통해 재시도 관련 설정을 하고, 실패한 메시지가 **DLT**로 전달되었을 때 처리할 방법을 정의합니다.
 
-#### 2.1.1. `retryTopicConfiguration` 메서드
+#### 3.1.1. `retryTopicConfiguration` 메서드
 
 ```java
 @Bean
@@ -138,11 +223,11 @@ public RetryTopicConfiguration retryTopicConfiguration(KafkaTemplate<String, Cou
 
 이 설정은 Kafka에 메시지를 보낼 때, 실패 시 재시도와 DLT 처리를 자동으로 관리하게 됩니다.
 
-### 2.2 `CouponIssueConsumer` 클래스
+### 3.2 `CouponIssueConsumer` 클래스
 
 이 클래스는 Kafka 메시지를 수신하고 처리하는 역할을 합니다. 실패한 메시지를 처리할 때 DLT로 메시지를 보내게 됩니다.
 
-#### 2.2.1 `CouponIssueConsumer` 메서드 예시
+#### 3.2.1 `CouponIssueConsumer` 메서드 예시
 
 ```java
 @Slf4j
@@ -171,11 +256,11 @@ public class CouponIssueConsumer {
 - **쿠폰 발급 처리**: `couponIssueRepository.issueCoupon(couponIssue)`는 실제 쿠폰 발급 로직을 처리합니다.
 - **예외 처리 및 재시도**: 예외가 발생하면 Spring Kafka는 설정된 `RetryTopicConfiguration`에 따라 메시지를 재시도하고, 실패가 계속되면 DLT로 메시지를 전송합니다.
 
-### 2.4. `DltMessageHandler` 클래스
+### 3.4. `DltMessageHandler` 클래스
 
 이 클래스는 DLT에 도달한 메시지를 처리하는 역할을 합니다. 메시지가 재시도한 끝에 처리되지 않으면 DLT로 이동하고, 여기서 메시지를 처리하거나 로그를 남길 수 있습니다.
 
-#### 2.4.1. `DltMessageHandler` 예시
+#### 3.4.1. `DltMessageHandler` 예시
 
 ```java
 package org.example.couponkafka.service;
@@ -198,7 +283,7 @@ public class DltMessageHandler {
 
 - **`handleDltMessage` 메서드**: 이 메서드는 DLT로 이동한 메시지를 처리합니다. 예를 들어, 실패한 메시지에 대한 로그를 남기거나, 알림을 보내는 등의 후처리를 할 수 있습니다.
 
-### 2.5. DLT 흐름 정리
+### 3.5. DLT 흐름 정리
 
 1. `CouponIssueConsumer` 클래스에서 메시지를 처리하면서 예외가 발생하면, Spring Kafka는 재시도를 시도합니다.
 2. 재시도 횟수가 초과하면, 메시지는 DLT로 이동합니다.
