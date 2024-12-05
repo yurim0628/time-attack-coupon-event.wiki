@@ -256,11 +256,11 @@ public class CouponIssueConsumer {
 - **쿠폰 발급 처리**: `couponIssueRepository.issueCoupon(couponIssue)`는 실제 쿠폰 발급 로직을 처리합니다.
 - **예외 처리 및 재시도**: 예외가 발생하면 Spring Kafka는 설정된 `RetryTopicConfiguration`에 따라 메시지를 재시도하고, 실패가 계속되면 DLT로 메시지를 전송합니다.
 
-### 4.4. `DltMessageHandler` 클래스
+### 4.3. `DltMessageHandler` 클래스
 
 이 클래스는 DLT에 도달한 메시지를 처리하는 역할을 합니다. 메시지가 재시도한 끝에 처리되지 않으면 DLT로 이동하고, 여기서 메시지를 처리하거나 로그를 남길 수 있습니다.
 
-#### 4.4.1. `DltMessageHandler` 예시
+#### 4.3.1. `DltMessageHandler` 예시
 
 ```java
 package org.example.couponkafka.service;
@@ -283,7 +283,7 @@ public class DltMessageHandler {
 
 - **`handleDltMessage` 메서드**: 이 메서드는 DLT로 이동한 메시지를 처리합니다. 예를 들어, 실패한 메시지에 대한 로그를 남기거나, 알림을 보내는 등의 후처리를 할 수 있습니다.
 
-### 4.5. DLT 흐름 정리
+### 4.4. DLT 흐름 정리
 
 1. `CouponIssueConsumer` 클래스에서 메시지를 처리하면서 예외가 발생하면, Spring Kafka는 재시도를 시도합니다.
 2. 재시도 횟수가 초과하면, 메시지는 DLT로 이동합니다.
