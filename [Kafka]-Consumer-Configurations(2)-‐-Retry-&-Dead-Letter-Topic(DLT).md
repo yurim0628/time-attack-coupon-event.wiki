@@ -287,20 +287,17 @@ public class DltMessageHandler {
 
 ### 4.5 로그 분석
 
+```plaintext
+ListenerExecutionFailedException: Listener method 'public void CouponIssueConsumer.listener(...)' threw exception
+Caused by: java.lang.RuntimeException: Failed to Save CouponIssue. User ID: 50765
 ```
-Hibernate: insert into coupon_issues (coupon_id,status,user_id) values (?,?,?)
-2024-12-06T20:37:48.029961262Z 2024-12-06T20:37:48.028Z  WARN 1 --- [coupon-kafka] [ntainer#0-0-C-1] o.h.engine.jdbc.spi.SqlExceptionHelper   : SQL Error: 1146, SQLState: 42S02
-2024-12-06T20:37:48.030008470Z 2024-12-06T20:37:48.029Z ERROR 1 --- [coupon-kafka] [ntainer#0-0-C-1] o.h.engine.jdbc.spi.SqlExceptionHelper   : Table 'sparta.coupon_issues' doesn't exist
-```
-- 재시도 시나리오를 확인하려는 목적으로 coupon_issue 테이블을 삭제한 후 쿠폰 발급을 위한 INSERT 문을 날렸습니다.
-- coupon_issues 테이블이 존재하지 않기 때문에 Hibernate가 데이터를 삽입할 수 없다는 오류를 보여주고 있습니다. 
+- Kafka 메시지를 처리하는 `CouponIssueConsumer.listener()` 메서드에서 `RuntimeException`이 발생하며 처리 실패 로그가 기록된 상황입니다. 
+- 이는 데이터베이스 작업 실패(`save()` 호출 실패)로 인해 발생하였으며, 결과적으로 메시지가 처리되지 못하고 재시도 흐름으로 넘어간 것으로 보입니다.
 
-
+```plaintext
+ERROR --- Record: topic = TimeAttackCouponIssue-retry-8 and won't be retried. Sending to DLT with name TimeAttackCouponIssue-dlt.
 ```
-2024-12-06T20:37:48.070Z  INFO 1 --- [coupon-kafka] [ntainer#0-0-C-1] o.a.k.clients.producer.ProducerConfig    : ProducerConfig values: 
-...
-```
-- 총 세 번 재처리를 시도한 후 그 후에도 실패하면 DLT에 메시지를 발행하는 것을 볼 수 있었습니다.
+- Kafka Consumer가 메시지를 처리 중 여러 번 재시도했으나 실패하여 Dead Letter Queue(DLT)로 메시지를 전송하는 상황입니다. 
 
 ```
 2024-12-06T20:37:57.953Z  INFO 1 --- [coupon-kafka] [ner#0-dlt-0-C-1] o.e.c.service.DltMessageHandler          : Starting DLT Message Processing. Consumer Record: [ ... ]
