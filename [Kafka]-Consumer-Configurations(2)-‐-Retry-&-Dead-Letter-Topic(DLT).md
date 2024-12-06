@@ -263,12 +263,6 @@ public class CouponIssueConsumer {
 #### 4.3.1. `DltMessageHandler` 예시
 
 ```java
-package org.example.couponkafka.service;
-
-import lombok.extern.slf4j.Slf4j;
-import org.example.couponkafka.domain.CouponIssue;
-import org.springframework.stereotype.Component;
-
 @Slf4j
 @Component
 public class DltMessageHandler {
