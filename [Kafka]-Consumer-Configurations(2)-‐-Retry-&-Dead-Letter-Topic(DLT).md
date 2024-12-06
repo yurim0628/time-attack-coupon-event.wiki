@@ -284,3 +284,28 @@ public class DltMessageHandler {
 3. `DltMessageHandler` 클래스의 `handleDltMessage` 메서드가 호출되어, DLT 메시지를 처리합니다.
 
 이렇게 **Spring Kafka**의 `Retry`와 `DLT` 기능을 활용하면, 실패한 메시지를 자동으로 재시도하고, 처리하지 못한 메시지는 DLT로 보내어 후속 처리를 할 수 있습니다. 이를 통해 시스템의 안정성과 메시지 처리의 신뢰성을 높일 수 있습니다.
+
+### 4.5 로그 분석
+
+```
+Hibernate: insert into coupon_issues (coupon_id,status,user_id) values (?,?,?)
+2024-12-06T20:37:48.029961262Z 2024-12-06T20:37:48.028Z  WARN 1 --- [coupon-kafka] [ntainer#0-0-C-1] o.h.engine.jdbc.spi.SqlExceptionHelper   : SQL Error: 1146, SQLState: 42S02
+2024-12-06T20:37:48.030008470Z 2024-12-06T20:37:48.029Z ERROR 1 --- [coupon-kafka] [ntainer#0-0-C-1] o.h.engine.jdbc.spi.SqlExceptionHelper   : Table 'sparta.coupon_issues' doesn't exist
+```
+- 재시도 시나리오를 확인하려는 목적으로 coupon_issue 테이블을 삭제한 후 쿠폰 발급을 위한 INSERT 문을 날렸습니다.
+- coupon_issues 테이블이 존재하지 않기 때문에 Hibernate가 데이터를 삽입할 수 없다는 오류를 보여주고 있습니다. 
+
+
+```
+2024-12-06T20:37:48.070Z  INFO 1 --- [coupon-kafka] [ntainer#0-0-C-1] o.a.k.clients.producer.ProducerConfig    : ProducerConfig values: 
+...
+```
+- 총 세 번 재처리를 시도한 후 그 후에도 실패하면 DLT에 메시지를 발행하는 것을 볼 수 있었습니다.
+
+```
+2024-12-06T20:37:57.953Z  INFO 1 --- [coupon-kafka] [ner#0-dlt-0-C-1] o.e.c.service.DltMessageHandler          : Starting DLT Message Processing. Consumer Record: [ ... ]
+...
+2024-12-06T20:37:57.957Z  INFO 1 --- [coupon-kafka] [ner#0-dlt-0-C-1] o.e.c.service.DltMessageHandler          : Completed DLT Message Processing. CouponIssue Sent: [CouponIssue(couponId=6, userId=50765)]
+2024-12-06T20:41:34.737392255Z 
+```
+- 그 후 DltMessageHandler가 DLT에 발행된 토픽을 처리하는 것을 볼 수 있었습니다. 
